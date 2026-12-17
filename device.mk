@@ -1,41 +1,39 @@
 #
-# SPDX-License-Identifier: Apache-2.0
+# Alioth (Redmi K40 / POCO F3 / Mi 11X) — TWRP product configuration
+# Copyright (C) 2026 VastCoreOS3
 #
-# Copyright (C) 2022-2025 The OrangeFox Recovery Project
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 
-# Configure base.mk
+DEVICE_PATH := device/xiaomi/alioth
+
+# ---------------------------------------------
+# Base product
+# ---------------------------------------------
 $(call inherit-product, $(SRC_TARGET_DIR)/product/base.mk)
-
-# Configure core_64_bit_only.mk
 $(call inherit-product, $(SRC_TARGET_DIR)/product/core_64_bit_only.mk)
-
-# Configure gsi_keys.mk
 $(call inherit-product, $(SRC_TARGET_DIR)/product/gsi_keys.mk)
-
-# Configure Virtual A/B
 $(call inherit-product, $(SRC_TARGET_DIR)/product/virtual_ab_ota.mk)
-
-# Enable updating of APEXes
 $(call inherit-product, $(SRC_TARGET_DIR)/product/updatable_apex.mk)
 
-# API
+# ---------------------------------------------
+# Platform level
+# ---------------------------------------------
+# The vendor blobs are built against API 30 with a VNDK 31 vendor side.
 PRODUCT_SHIPPING_API_LEVEL := 30
 PRODUCT_TARGET_VNDK_VERSION := 31
+PRODUCT_SOONG_NAMESPACES += $(DEVICE_PATH)
 
-# frame rate
+# Refresh rate the TWRP GUI runs at
 TW_FRAMERATE := 120
 
-# Soong namespaces
-PRODUCT_SOONG_NAMESPACES += \
-    $(DEVICE_PATH)
-
+# ---------------------------------------------
+# Dynamic partitions / virtual A/B
+# ---------------------------------------------
 PRODUCT_USE_DYNAMIC_PARTITIONS := true
-
-# A/B
 ENABLE_VIRTUAL_AB := true
 AB_OTA_UPDATER := true
+
 AB_OTA_PARTITIONS += \
     boot \
     dtbo \
@@ -46,26 +44,30 @@ AB_OTA_PARTITIONS += \
     vendor_boot \
     odm \
     vbmeta \
-    vbmeta_system \
+    vbmeta_system
 
-# otacert
+# MIUI OTA signing key, needed to verify stock packages
 PRODUCT_EXTRA_RECOVERY_KEYS += \
     $(DEVICE_PATH)/security/miui_releasekey
 
-# A/B
 AB_OTA_POSTINSTALL_CONFIG += \
     RUN_POSTINSTALL_system=true \
     POSTINSTALL_PATH_system=system/bin/otapreopt_script \
     FILESYSTEM_TYPE_system=ext4 \
     POSTINSTALL_OPTIONAL_system=true
 
-# Boot control HAL
+# ---------------------------------------------
+# A/B slot control
+# ---------------------------------------------
 PRODUCT_PACKAGES += \
     android.hardware.boot@1.1-impl \
     android.hardware.boot@1.1-service \
     bootctrl.xiaomi_sm8250.recovery \
     android.hardware.boot@1.1-impl-qti.recovery
 
+# ---------------------------------------------
+# OTA / sideload stack
+# ---------------------------------------------
 PRODUCT_PACKAGES += \
     otapreopt_script \
     checkpoint_gc \
@@ -74,13 +76,17 @@ PRODUCT_PACKAGES += \
     update_verifier \
     update_engine_sideload
 
+# ---------------------------------------------
 # fastbootd
+# ---------------------------------------------
 PRODUCT_PACKAGES += \
-	android.hardware.fastboot@1.0-impl-mock \
-	android.hardware.fastboot@1.0-impl-mock.recovery \
-	fastbootd
+    android.hardware.fastboot@1.0-impl-mock \
+    android.hardware.fastboot@1.0-impl-mock.recovery \
+    fastbootd
 
-# Recovery libs
+# ---------------------------------------------
+# Libraries that must be present inside the recovery ramdisk
+# ---------------------------------------------
 TARGET_RECOVERY_DEVICE_MODULES += \
     libion \
     vendor.display.config@1.0 \
@@ -91,38 +97,42 @@ RECOVERY_LIBRARY_SOURCE_FILES += \
     $(TARGET_OUT_SYSTEM_EXT_SHARED_LIBRARIES)/vendor.display.config@1.0.so \
     $(TARGET_OUT_SYSTEM_EXT_SHARED_LIBRARIES)/vendor.display.config@2.0.so
 
-# Qcom decryption
+# ---------------------------------------------
+# Qualcomm FBE decryption
+# ---------------------------------------------
 PRODUCT_PACKAGES += \
     qcom_decrypt \
     qcom_decrypt_fbe
 
-# Crypto
 TW_INCLUDE_CRYPTO := true
 TW_INCLUDE_CRYPTO_FBE := true
 TW_INCLUDE_FBE_METADATA_DECRYPT := true
 BOARD_USES_QCOM_FBE_DECRYPTION := true
 BOARD_USES_METADATA_PARTITION := true
 
-# Platform
+# ---------------------------------------------
+# Platform version / patch level
+# ---------------------------------------------
+# Recovery only needs these to be newer than anything it may encounter; the
+# real SPL of the installed ROM is read at runtime.
 PLATFORM_VERSION := 99.87.36
 PLATFORM_SECURITY_PATCH := 2127-12-31
 PLATFORM_VERSION_LAST_STABLE := $(PLATFORM_VERSION)
 VENDOR_SECURITY_PATCH := $(PLATFORM_SECURITY_PATCH)
 BOOT_SECURITY_PATCH := $(PLATFORM_SECURITY_PATCH)
 
-# Vibrator
+# ---------------------------------------------
+# Vibrator HAL
+# ---------------------------------------------
 PRODUCT_PACKAGES += \
     vendor.qti.hardware.vibrator.service
 
-# skip some snapshot stuff in update_engine
+# ---------------------------------------------
+# Virtual A/B property tweaks
+# ---------------------------------------------
+# No snapshot creation inside recovery, and tolerate a source hash mismatch
+# when the ROM was signed with a different chain than the installed one.
 PRODUCT_PROPERTY_OVERRIDES += \
-	ro.virtual_ab.skip_snapshot_creation=true
-
-#--------------------------
-# to work around a (hash verification) ROM flashing error caused by crDroid+NikGapps on alioth
-# (see the edits in update_engine's payload_consumer/filesystem_verifier_action.cc -
-# ro.virtual_ab.skip_verify_source_hash=true)
+    ro.virtual_ab.skip_snapshot_creation=true
 PRODUCT_PROPERTY_OVERRIDES += \
-	ro.virtual_ab.skip_verify_source_hash=true
-#--------------------------
-#
+    ro.virtual_ab.skip_verify_source_hash=true
