@@ -24,8 +24,8 @@ PRODUCT_SHIPPING_API_LEVEL := 30
 PRODUCT_TARGET_VNDK_VERSION := 31
 PRODUCT_SOONG_NAMESPACES += $(DEVICE_PATH)
 
-# Refresh rate the TWRP GUI runs at
-TW_FRAMERATE := 120
+# TW_FRAMERATE lives in BoardConfig.mk: it is consumed by twrp's board-stage
+# soong configuration, not by product config.
 
 # ---------------------------------------------
 # Dynamic partitions / virtual A/B
