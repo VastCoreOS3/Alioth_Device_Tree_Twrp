@@ -1,0 +1,142 @@
+name: TWRP - Build
+
+# This repository is both the device tree (device/xiaomi/alioth) and the build
+# entry point. The workflow checks the repo out, syncs the TWRP source tree from
+# the manifest repo, drops this repo in as the device tree, builds the boot
+# image and publishes it as a Release.
+#
+# Credits to:
+# https://github.com/TeamWin
+# https://github.com/azwhikaru for Recovery Builder Template
+# https://github.com/carlodandan for Recovery Builder Template
+# And all Contributors in every repositories I used
+
+on:
+  workflow_dispatch:
+    inputs:
+      MANIFEST_URL:
+        description: 'TWRP Manifest'
+        required: true
+        default: 'https://github.com/VastCoreOS3/Alioth_Manifest_Twrp'
+      MANIFEST_BRANCH:
+        description: 'TWRP Manifest Branch'
+        required: true
+        default: 'twrp-12.1'
+      DEVICE_PATH:
+        description: 'Where this repository is copied inside the source tree'
+        required: true
+        default: 'device/xiaomi/alioth'
+      DEVICE_NAME:
+        description: 'Specify your Device Codename'
+        required: true
+        default: 'alioth'
+      MAKEFILE_NAME:
+        description: 'Specify your Device Makefile Name (only twrp_alioth exists in this device tree)'
+        required: true
+        default: 'twrp_alioth'
+        type: choice
+        options:
+        - twrp_alioth
+      BUILD_TARGET:
+        description: 'alioth has no dedicated recovery partition: recovery ramdisk lives in boot, so boot is the only flashable target'
+        required: true
+        default: 'boot'
+        type: choice
+        options:
+        - boot
+      USE_CCACHE:
+        description: Use ccache for compilation
+        type: boolean
+        required: true
+        default: true
+
+jobs:
+  build:
+    name: Build TWRP by ${{ github.actor }}
+    runs-on: ubuntu-22.04
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    permissions:
+      contents: write
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v5
+      with:
+        path: dt
+
+    - name: Clean-up
+      uses: rokibhasansagar/slimhub_actions@main
+
+    - name: Swap Space
+      uses: pierotofy/set-swap-space@master
+      with:
+        swap-size-gb: 12
+
+    - name: Build Environment
+      run: |
+        sudo apt install aria2 -y
+        git clone https://github.com/akhilnarang/scripts.git -b master
+        cd scripts
+        sudo bash setup/android_build_env.sh
+
+    - name: Setup ccache
+      uses: hendrikmuhs/ccache-action@v1.2
+      if: inputs.USE_CCACHE
+      with:
+        max-size: "10G"
+        key: ${{ runner.os }}-${{ inputs.MANIFEST_BRANCH }}
+
+    - name: Set-up Manifest
+      run: |
+        mkdir -p ${GITHUB_WORKSPACE}/twrp
+        cd ${GITHUB_WORKSPACE}/twrp
+        git config --global user.name "${{ github.actor }}"
+        git config --global user.email "${{ github.actor_id }}+${{ github.actor }}@users.noreply.github.com"
+        repo init --depth=1 -u ${{ inputs.MANIFEST_URL }} -b ${{ inputs.MANIFEST_BRANCH }}
+        repo sync -j$(nproc --all) --force-sync
+
+    - name: Install Device Tree
+      run: |
+        mkdir -p ${GITHUB_WORKSPACE}/twrp/${{ inputs.DEVICE_PATH }}
+        cp -a ${GITHUB_WORKSPACE}/dt/. ${GITHUB_WORKSPACE}/twrp/${{ inputs.DEVICE_PATH }}/
+        cd ${GITHUB_WORKSPACE}/twrp/${{ inputs.DEVICE_PATH }}
+        # CI-only material must not leak into the source tree
+        rm -rf .git .github tools
+        echo "COMMIT_ID=${{ github.sha }}" >> $GITHUB_ENV
+
+    - name: Building TWRP
+      run: |
+        cd ${GITHUB_WORKSPACE}/twrp
+        set +e
+        if [[ ${{ inputs.USE_CCACHE }} == true ]]; then
+        export USE_CCACHE=1
+        export CCACHE_EXEC=/usr/bin/ccache
+        sed -i 's/return sandboxConfig\.working/return false/g' build/soong/ui/build/sandbox_linux.go
+        fi
+        source build/envsetup.sh
+        export ALLOW_MISSING_DEPENDENCIES=true
+        set -e
+        lunch ${{ inputs.MAKEFILE_NAME }}-eng && make clean && mka adbd ${{ inputs.BUILD_TARGET }}image -j$(nproc --all)
+
+    - name: Set Release Properties
+      run: |
+        echo "BUILD_DATE=$(TZ=Asia/Shanghai date +%Y%m%d)" >> $GITHUB_ENV
+        echo "BUILD_TARGET_NAME=${{ inputs.BUILD_TARGET }}" >> $GITHUB_ENV
+
+    - name: Upload to Release
+      uses: softprops/action-gh-release@master
+      with:
+        files: |
+          twrp/out/target/product/${{ inputs.DEVICE_NAME }}/*.img
+          twrp/out/target/product/${{ inputs.DEVICE_NAME }}/*.zip
+        name: Unofficial TWRP for ${{ inputs.MAKEFILE_NAME }} // ${{ env.BUILD_DATE }}
+        tag_name: ${{ github.run_id }}
+        body: |
+          ## TWRP Build - Unofficial
+          Build: ${{ inputs.MANIFEST_BRANCH }}
+          Target: ${{ env.BUILD_TARGET_NAME }} image (recovery-as-boot)
+          Manifest: [${{ inputs.MANIFEST_BRANCH }}](${{ inputs.MANIFEST_URL }}/tree/${{ inputs.MANIFEST_BRANCH }})
+          Device tree: [commit ${{ github.sha }}](${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }})
+
+          Flash: `fastboot flash boot boot.img` (or `fastboot boot boot.img` to try without writing).
+          Note: flashing a ROM/OTA overwrites boot and removes TWRP; re-flash boot.img afterwards.

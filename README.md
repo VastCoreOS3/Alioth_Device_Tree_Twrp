@@ -2,6 +2,8 @@
 
 Redmi K40 / POCO F3 / Mi 11X（`alioth` / `aliothin`，SM8250）的 TWRP 设备树，放在 `device/xiaomi/alioth`。
 
+本仓库同时是 TWRP 的云端编译入口：设备树（仓库根）与 GitHub Actions 流水线、辅助脚本合并在同一个仓库里，编译细节见 [`BUILD.md`](BUILD.md)。
+
 ## 关键配置
 
 | 项 | 值 |
@@ -46,9 +48,11 @@ TWRP 内的正确回注方式是「高级 → 刷入当前 TWRP」（依赖 `TW_
 - `prebuilt/`：内核与 dtbo
 - `security/miui_releasekey.x509.pem`：MIUI OTA 验签证书（`PRODUCT_EXTRA_RECOVERY_KEYS`）
 - `bootctrl/`、`gpt-utils/`：bootctrl HAL 与分区工具
+- `.github/workflows/twrp-build.yml`：Actions 流水线（manifest sync → 装入本仓库 → `mka bootimage` → 发 Release）
+- `tools/ldcheck`、`tools/libneeds`：排查 recovery ramdisk 里 so 依赖是否齐全的辅助脚本（不参与编译）
 
 ## 注意
 
 - 当前 `TW_*` 标志已逐项对照 `bootable/recovery/Android.mk` 校验，均被支持。
 - 修改 `BOARD_BOOTIMAGE_PARTITION_SIZE` 前先核对真机 GPT（alioth 的 boot 为 0xC000000 = 192MiB）。
-- 编译入口在 `Alioth_Builder_Twrp`，产物为 `boot.img`。
+- 编译入口是本仓库 Actions 里的 `TWRP - Build`（默认分支 `twrp-12.1`），产物为 `boot.img`。
