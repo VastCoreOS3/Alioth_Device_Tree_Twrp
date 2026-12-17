@@ -31,20 +31,19 @@ import /init.recovery.qcom_decrypt.rc
 
 on fs
     export LD_LIBRARY_PATH /system/lib64:/vendor/lib64:/vendor/lib64/hw
+    # aw8697 haptic: open the calibration/waveform nodes to the recovery UI
     chown system system /sys/bus/i2c/drivers/aw8697_haptic/2-005a/f0_save
     chown system system /sys/bus/i2c/drivers/aw8697_haptic/2-005a/osc_save
     chown system system /sys/bus/i2c/drivers/aw8697_haptic/3-005a/osc_save
-    chown system system /sys/bus/i2c/drivers/aw8697_haptic/2-005a/custom_wave
-    chmod 0666  /sys/bus/i2c/drivers/aw8697_haptic/2-005a/custom_wave
+    chown system system /sys/bus/i2c/drivers/aw8697_haptic/0-005a/custom_wave
+    chmod 0666  /sys/bus/i2c/drivers/aw8697_haptic/0-005a/custom_wave
+    chown system system /sys/bus/i2c/drivers/aw8697_haptic/1-005a/custom_wave
+    chmod 0666  /sys/bus/i2c/drivers/aw8697_haptic/1-005a/custom_wave
     chown system system /sys/bus/i2c/drivers/aw8697_haptic/2-005a/custom_wave
     chmod 0666  /sys/bus/i2c/drivers/aw8697_haptic/2-005a/custom_wave
     chown system system /sys/bus/i2c/drivers/aw8697_haptic/3-005a/custom_wave
     chmod 0666  /sys/bus/i2c/drivers/aw8697_haptic/3-005a/custom_wave
     chmod 0666 /sys/class/qcom-haptics/lra_calibration
-    chown system system /sys/bus/i2c/drivers/aw8697_haptic/0-005a/custom_wave
-    chmod 0666  /sys/bus/i2c/drivers/aw8697_haptic/0-005a/custom_wave
-    chown system system /sys/bus/i2c/drivers/aw8697_haptic/1-005a/custom_wave
-    chmod 0666  /sys/bus/i2c/drivers/aw8697_haptic/1-005a/custom_wave
     chmod 0666 /sys/class/qcom-haptics/lra_impedance
     wait /dev/block/platform/soc/${ro.boot.bootdevice}
     symlink /dev/block/platform/soc/${ro.boot.bootdevice} /dev/block/bootdevice
@@ -72,18 +71,15 @@ service unified-script /system/bin/unified-script.sh
     group root
     disabled
     oneshot
-    seclabel u:r:recovery:s0    
+    seclabel u:r:recovery:s0
 
 on post-fs
     start boot-hal-1-1
 
-#on init
-#    start hwservicemanager
-#    setprop crypto.ready 1
-#
-# potential workaround for HyperOS ROMs where 'crypto.ready' isn't set early enough by prepdecrypt.sh (causing decryption failure on flashed recovery,
-# while being successful on hot-booted recovery). It can be set anywhere (init, boot, post-fs, etc) - here we set it as late as possible, to avoid new
-# problems with other ROMs
+# Workaround for HyperOS ROMs where 'crypto.ready' is not set early enough by
+# prepdecrypt.sh (decryption fails on a flashed recovery but works on a
+# hot-booted one). Setting it as late as possible avoids new problems on other
+# ROMs; it only fires when the qcom decrypt step actually mounted vendor.
 on property:prepdecrypt.vendor_mounted=1
     setprop crypto.ready 1
 
@@ -92,8 +88,6 @@ on boot
     chmod 0777 /system/bin/healthy-boot.sh
     start healthy-boot
     start unified-script
-
-on boot
     start health-hal-2-1
     start vendor.qti.vibrator
     setprop sys.usb.config adb

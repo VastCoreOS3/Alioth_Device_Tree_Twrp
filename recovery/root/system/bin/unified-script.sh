@@ -1,107 +1,70 @@
 #!/system/bin/sh
 #
-# set some props, depending on device
+# Alioth (Redmi K40 / POCO F3 / Mi 11X) — runtime device identity
 #
-#	This file is part of the OrangeFox Recovery Project
-# 	Copyright (C) 2021-2024 The OrangeFox Recovery Project
+# One recovery image serves all three retail variants. The image is built as
+# the K40, so at boot the identity is rewritten from ro.boot.hwc:
 #
-#	OrangeFox is free software: you can redistribute it and/or modify
-#	it under the terms of the GNU General Public License as published by
-#	the Free Software Foundation, either version 3 of the License, or
-#	any later version.
+#   INDIA -> aliothin  Mi 11X
+#   CN    -> alioth    Redmi K40
+#   other -> alioth    POCO F3
 #
-#	OrangeFox is distributed in the hope that it will be useful,
-#	but WITHOUT ANY WARRANTY; without even the implied warranty of
-#	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-#	GNU General Public License for more details.
-#
-# 	This software is released under GPL version 3 or any later version.
-#	See <http://www.gnu.org/licenses/>.
-#
-# 	Please maintain this if you use this script or any part of it
+# resetprop (TW_INCLUDE_RESETPROP) is used when available so that properties
+# already set by init can be overwritten; otherwise plain setprop is enough,
+# because all of these are still unset when this service runs.
 #
 
-setdevicespecs() {
-    resetprop "ro.product.name" "$1"
-    resetprop "ro.build.product" "$1"
-    resetprop "ro.vendor.product.device" "$1"
-    resetprop "ro.system.product.device" "$1"
-    resetprop "ro.system_ext.product.device" "$1"
-    resetprop "ro.odm.product.device" "$1"
-    resetprop "ro.product.device" "$1"
-    resetprop "ro.product.product.device" "$1"
-    resetprop "ro.product.bootimage.device" "$1"
-    resetprop "ro.product.odm.device" "$1"
-    resetprop "ro.product.system.device" "$1"
-    resetprop "ro.product.system_ext.device" "$1"
-    resetprop "ro.product.vendor.device" "$1"
+SETPROP="setprop"
+[ -x /system/bin/resetprop ] && SETPROP="resetprop -n"
+
+set_device_codename() {
+    for p in \
+        ro.product.name \
+        ro.build.product \
+        ro.vendor.product.device \
+        ro.system.product.device \
+        ro.system_ext.product.device \
+        ro.odm.product.device \
+        ro.product.device \
+        ro.product.product.device \
+        ro.product.bootimage.device \
+        ro.product.odm.device \
+        ro.product.system.device \
+        ro.product.system_ext.device \
+        ro.product.vendor.device ; do
+        $SETPROP "$p" "$1"
+    done
 }
 
-load_INDIA()
-{
-    resetprop "ro.product.model" "Mi 11X"
-    resetprop "ro.product.odm.model" "Mi 11X"
-    resetprop "ro.product.system.model" "Mi 11X"
-    resetprop "ro.product.vendor.model" "Mi 11X"
-    resetprop "ro.product.system_ext.model" "Mi 11X"
-    resetprop "ro.product.product.model" "Mi 11X"
-    resetprop "ro.product.brand" "Xiaomi"
-    resetprop "ro.product.odm.brand" "Xiaomi"
-    resetprop "ro.product.system.brand" "Xiaomi"
-    resetprop "ro.product.system_ext.brand" "Xiaomi"
-    resetprop "ro.product.product.brand" "Xiaomi"
-    resetprop "ro.product.vendor.brand" "Xiaomi"
-    setdevicespecs "aliothin"
+# $1 = model, $2 = brand, $3 = codename
+set_identity() {
+    for p in \
+        ro.product.model \
+        ro.product.odm.model \
+        ro.product.system.model \
+        ro.product.vendor.model \
+        ro.product.system_ext.model \
+        ro.product.product.model ; do
+        $SETPROP "$p" "$1"
+    done
+
+    for p in \
+        ro.product.brand \
+        ro.product.odm.brand \
+        ro.product.system.brand \
+        ro.product.system_ext.brand \
+        ro.product.product.brand \
+        ro.product.vendor.brand ; do
+        $SETPROP "$p" "$2"
+    done
+
+    set_device_codename "$3"
 }
 
-load_CN()
-{
-    resetprop "ro.product.model" "Redmi K40"
-    resetprop "ro.product.odm.model" "Redmi K40"
-    resetprop "ro.product.system.model" "Redmi K40"
-    resetprop "ro.product.vendor.model" "Redmi K40"
-    resetprop "ro.product.system_ext.model" "Redmi K40"
-    resetprop "ro.product.product.model" "Redmi K40"
-    resetprop "ro.product.brand" "Xiaomi"
-    resetprop "ro.product.odm.brand" "Xiaomi"
-    resetprop "ro.product.system.brand" "Xiaomi"
-    resetprop "ro.product.system_ext.brand" "Xiaomi"
-    resetprop "ro.product.product.brand" "Xiaomi"
-    resetprop "ro.product.vendor.brand" "Xiaomi"
-    setdevicespecs "alioth"
-}
-
-load_global()
-{
-    resetprop "ro.product.model" "POCO F3"
-    resetprop "ro.product.odm.model" "POCO F3"
-    resetprop "ro.product.system.model" "POCO F3"
-    resetprop "ro.product.vendor.model" "POCO F3"
-    resetprop "ro.product.system_ext.model" "POCO F3"
-    resetprop "ro.product.product.model" "POCO F3"
-    resetprop "ro.product.brand" "POCO"
-    resetprop "ro.product.odm.brand" "POCO"
-    resetprop "ro.product.system.brand" "POCO"
-    resetprop "ro.product.system_ext.brand" "POCO"
-    resetprop "ro.product.product.brand" "POCO"
-    resetprop "ro.product.vendor.brand" "POCO"
-    setdevicespecs "alioth"
-}
-
-variant=$(getprop ro.boot.hwc)
-echo $variant
-
-case $variant in
-    "INDIA")
-        load_INDIA;
-        ;;
-    "CN")
-        load_CN;
-        ;;
-    *)
-        load_global;
-        ;;
+case "$(getprop ro.boot.hwc)" in
+    INDIA) set_identity "Mi 11X"    Xiaomi aliothin ;;
+    CN)    set_identity "Redmi K40" Xiaomi alioth ;;
+    *)     set_identity "POCO F3"   POCO   alioth ;;
 esac
 
 exit 0
-#

@@ -10,8 +10,8 @@
 # - At runtime, some systems dynamically create the file:
 #     /system/etc/vintf/manifest/boot-service.qti.xml
 #
-# - This file uses <manifest version="9.0">, which is not supported by
-#   the libvintf version 4.0 present in recoveries based on Fox_12.1.
+# - This file uses <manifest version="9.0">, which is not supported by the
+#   libvintf 4.0 that ships in Android 12.1 (twrp-12.1) recoveries.
 #
 # - Due to this version mismatch, hwservicemanager fails to parse the file,
 #   resulting in:
