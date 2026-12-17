@@ -202,6 +202,11 @@ TARGET_USES_LOGD := true
 # side effect in twrp's data.cpp that also unlocks the fastbootd menu entry.
 TW_INCLUDE_FASTBOOTD := true
 
+# Adds a "Reboot to EDL" entry (twrp data.cpp sets TW_EDL_MODE). The actual
+# reboot still depends on the bootloader honouring the edl reboot reason, so on
+# some bootloader/ROM pairs the entry does nothing useful - harmless if so.
+TW_HAS_EDL_MODE := true
+
 # ---------------------------------------------
 # Build tolerances for a recovery-only tree
 # ---------------------------------------------
