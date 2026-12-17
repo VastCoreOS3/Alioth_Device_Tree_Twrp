@@ -49,6 +49,6 @@ TWRP 内的正确回注方式是「高级 → 刷入当前 TWRP」（依赖 `TW_
 
 ## 注意
 
-- 设备树从 OrangeFox 移植而来（文件头保留了 OFox 版权注释），当前 `TW_*` 标志已逐项对照 `bootable/recovery/Android.mk` 校验，均被支持。
+- 当前 `TW_*` 标志已逐项对照 `bootable/recovery/Android.mk` 校验，均被支持。
 - 修改 `BOARD_BOOTIMAGE_PARTITION_SIZE` 前先核对真机 GPT（alioth 的 boot 为 0xC000000 = 192MiB）。
 - 编译入口在 `Alioth_Builder_Twrp`，产物为 `boot.img`。
