@@ -160,8 +160,20 @@ TW_EXTRA_LANGUAGES := true
 TW_DEFAULT_BRIGHTNESS := 750
 TW_MAX_BRIGHTNESS := 2047
 TW_BRIGHTNESS_PATH := "/sys/class/backlight/panel0-backlight/brightness"
-TW_NO_SCREEN_BLANK := true
-TW_INPUT_BLACKLIST := "hbtp_vm"
+
+# Rate the GUI event loop runs at. Kept at board stage on purpose:
+# vendor/twrp/config/BoardConfigSoong.mk turns it into a soong global variable
+# that becomes -DTW_FRAMERATE=..., and it lazily defaults to 30. Setting it here
+# makes the value independent of product/board file load order.
+TW_FRAMERATE := 120
+
+# TW_NO_SCREEN_BLANK is intentionally not set. alioth drives an AMOLED panel,
+# so the only usable blanking path is writing brightness=000 through
+# TW_BRIGHTNESS_PATH / TW_MAX_BRIGHTNESS (minuitwrp/graphics_fbdev.cpp). With
+# blanking compiled out, a long backup would hold a static screen at full lit
+# state: burn-in risk, battery drain, and a possibly truncated backup when the
+# battery runs out mid-way.
+
 TW_SUPPORT_INPUT_AIDL_HAPTICS := true
 TARGET_RECOVERY_PIXEL_FORMAT := "RGBX_8888"
 TARGET_RECOVERY_QCOM_RTC_FIX := true
@@ -186,9 +198,17 @@ TW_EXCLUDE_APEX := true
 TWRP_INCLUDE_LOGCAT := true
 TARGET_USES_LOGD := true
 
+# Declared explicitly instead of relying on the PRODUCT_USE_DYNAMIC_PARTITIONS
+# side effect in twrp's data.cpp that also unlocks the fastbootd menu entry.
+TW_INCLUDE_FASTBOOTD := true
+
 # ---------------------------------------------
 # Build tolerances for a recovery-only tree
 # ---------------------------------------------
+# These keep the tree building without the full framework, but they also hide
+# genuinely missing modules. Flip BUILD_BROKEN_MISSING_REQUIRED_MODULES to
+# false once before a release to verify nothing has silently disappeared from
+# the recovery ramdisk (HALs, libs, scripts).
 ALLOW_MISSING_DEPENDENCIES := true
 BUILD_BROKEN_USES_NETWORK := true
 BUILD_BROKEN_DUP_RULES := true
