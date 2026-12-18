@@ -64,8 +64,14 @@ on early-fs
     write /proc/sys/kernel/sched_lib_name "recovery,Updater,updater,update_engine_sideload"
     write /proc/sys/kernel/sched_lib_mask_force 255
 
-# Vibration HAL. Started from `on boot`, LD_LIBRARY_PATH points at /vendor.
-service vendor.qti.vibrator /system/bin/vendor.qti.hardware.vibrator.service
+# Vibration HAL. The binary is our own overlay copy at the canonical /vendor/bin/hw
+# path (same file the LineageOS vendor/qcom/opensource/vibrator module would build,
+# byte for byte). Started from `on boot`.
+#
+# root:root is deliberate: android.hardware.vibrator writes the aw8697 calibration
+# nodes (f0_save / osc_save), which init only chowns to system without widening the
+# mode, so a system-uid service would get EACCES.
+service vendor.qti.vibrator /vendor/bin/hw/vendor.qti.hardware.vibrator.service
     user root
     group root
     disabled

@@ -92,6 +92,11 @@ TARGET_RECOVERY_DEVICE_MODULES += \
     vendor.display.config@1.0 \
     vendor.display.config@2.0
 
+# libion already comes in through TARGET_RECOVERY_DEVICE_MODULES above. The
+# display.config pair is kept explicit on purpose: they are installed to
+# system_ext (commonsys-intf) rather than system/lib64, and losing them means
+# the recovery UI cannot bring up the display. Verify against the built ramdisk
+# before treating any of these three lines as redundant.
 RECOVERY_LIBRARY_SOURCE_FILES += \
     $(TARGET_OUT_SHARED_LIBRARIES)/libion.so \
     $(TARGET_OUT_SYSTEM_EXT_SHARED_LIBRARIES)/vendor.display.config@1.0.so \
@@ -124,8 +129,14 @@ BOOT_SECURITY_PATCH := $(PLATFORM_SECURITY_PATCH)
 # ---------------------------------------------
 # Vibrator HAL
 # ---------------------------------------------
-PRODUCT_PACKAGES += \
-    vendor.qti.hardware.vibrator.service
+# Not built from vendor/qcom/opensource/vibrator on purpose. That module is
+# vendor: true and ships its own init .rc declaring the *same* service name
+# (vendor.qti.vibrator), so building it next to the overlay below yields two
+# definitions with different uids and an order-dependent winner.
+#
+# The binary is shipped as a ramdisk overlay instead:
+# recovery/root/vendor/bin/hw/vendor.qti.hardware.vibrator.service, with the
+# service defined in init.recovery.qcom.rc so the startup uid is explicit.
 
 # ---------------------------------------------
 # Virtual A/B property tweaks
