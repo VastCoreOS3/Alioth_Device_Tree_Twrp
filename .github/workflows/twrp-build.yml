@@ -118,6 +118,25 @@ jobs:
         set -e
         lunch ${{ inputs.MAKEFILE_NAME }}-eng && make clean && mka adbd ${{ inputs.BUILD_TARGET }}image -j$(nproc --all)
 
+    - name: Verify boot image cmdline
+      run: |
+        python3 - <<'PY'
+        import struct, sys
+        path = "twrp/out/target/product/${{ inputs.DEVICE_NAME }}/boot.img"
+        d = open(path, "rb").read()
+        assert d[:8] == b"ANDROID!", "not an Android boot image"
+        ver = struct.unpack_from("<I", d, 40)[0]
+        if ver < 3:
+            print("header v%d, cmdline at classic offset skipped" % ver); sys.exit(0)
+        cmdline = d[44:44 + 1536].split(b"\x00")[0].decode("utf-8", "replace")
+        print("cmdline:", cmdline)
+        required = ["androidboot.hardware=qcom", "console=ttyMSM0", "twrpfastboot=1"]
+        missing = [r for r in required if r not in cmdline]
+        if missing:
+            sys.exit("FATAL: cmdline is missing %s -- init would not import "
+                     "/init.recovery.qcom.rc and /dev/block/bootdevice would not exist" % missing)
+        PY
+
     - name: Set Release Properties
       run: |
         echo "BUILD_DATE=$(TZ=Asia/Shanghai date +%Y%m%d)" >> $GITHUB_ENV
@@ -126,17 +145,30 @@ jobs:
     - name: Upload to Release
       uses: softprops/action-gh-release@master
       with:
+        # Only the flashable artefact is published. ramdisk.img and
+        # ramdisk-recovery.img are internal pieces of boot.img; handing them out
+        # invites `fastboot flash boot ramdisk.img`, which bricks the slot.
         files: |
-          twrp/out/target/product/${{ inputs.DEVICE_NAME }}/*.img
-          twrp/out/target/product/${{ inputs.DEVICE_NAME }}/*.zip
+          twrp/out/target/product/${{ inputs.DEVICE_NAME }}/boot.img
+        fail_on_unmatched_files: true
+        overwrite_files: true
         name: Unofficial TWRP for ${{ inputs.MAKEFILE_NAME }} // ${{ env.BUILD_DATE }}
-        tag_name: ${{ github.run_id }}
+        # One rolling tag instead of `${{ github.run_id }}`: a run-id tag creates a
+        # brand new tag + release on every build, so the repository ends up with a
+        # long list of tags and hundreds of MB of duplicated 192 MiB images.
+        tag_name: ci-twrp-${{ inputs.BUILD_TARGET }}
         body: |
           ## TWRP Build - Unofficial
           Build: ${{ inputs.MANIFEST_BRANCH }}
           Target: ${{ env.BUILD_TARGET_NAME }} image (recovery-as-boot)
           Manifest: [${{ inputs.MANIFEST_BRANCH }}](${{ inputs.MANIFEST_URL }}/tree/${{ inputs.MANIFEST_BRANCH }})
           Device tree: [commit ${{ github.sha }}](${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }})
+          Run: [${{ github.run_id }}](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}) // ${{ env.BUILD_DATE }}
+
+          **Only `boot.img` is published and only it is flashable.**
+
+          Flash: `fastboot flash boot boot.img` (or `fastboot boot boot.img` to try without writing).
+          Note: flashing a ROM/OTA overwrites boot and removes TWRP; re-flash boot.img afterwards.
 
           Flash: `fastboot flash boot boot.img` (or `fastboot boot boot.img` to try without writing).
           Note: flashing a ROM/OTA overwrites boot and removes TWRP; re-flash boot.img afterwards.

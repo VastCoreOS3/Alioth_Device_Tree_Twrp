@@ -386,7 +386,8 @@ firmware_directories /vendor/firmware_mnt/image/
 /dev/kmsg                                               0620   root       system
 
 # mius iio devices
-/dev/iio:device*                                        0660   system     system
+# (/dev/iio:device* is already granted 0664 system:system above; the duplicate
+#  0660 rule that lived here was overridden by it anyway, so it is removed)
 /sys/devices/platform/us_prox.0/iio:device* buffer/enable                  0600 system system
 /sys/devices/platform/us_prox.0/iio:device* scan_elements/in_proximity_en  0600 system system
 /sys/devices/platform/us_prox.0/iio:device* scan_elements/in_timestamp_en  0600 system system

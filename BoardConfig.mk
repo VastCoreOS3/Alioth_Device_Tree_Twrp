@@ -103,6 +103,24 @@ BOARD_MKBOOTIMG_ARGS += --pagesize $(BOARD_KERNEL_PAGESIZE)
 BOARD_MKBOOTIMG_ARGS += --board ""
 
 # ---------------------------------------------
+# Recovery image command line (pinned)
+# ---------------------------------------------
+# vendor/twrp/config/BoardConfigTWRP.mk appends `twrpfastboot=1` to
+# INTERNAL_KERNEL_CMDLINE, but in CI run 50193894632 the value that actually
+# reached mkbootimg was *only* that marker: parsing the published boot.img shows
+# the header cmdline field (offset 44) holding "twrpfastboot=1" and nothing else,
+# with no bootconfig section, so all 13 parameters above were dropped.
+# That is not cosmetic: without androidboot.hardware=qcom, init.rc's
+# `import /init.recovery.${ro.hardware}.rc` resolves to nothing, so
+# /init.recovery.qcom.rc is never parsed and the /dev/block/bootdevice symlink it
+# creates never exists -> every twrp.flags entry (/dev/block/bootdevice/by-name/*)
+# fails to resolve and no partition can be mounted.
+# Pin the string here: build-recoveryimage-target emits BOARD_RECOVERY_MKBOOTIMG_ARGS
+# after INTERNAL_RECOVERYIMAGE_ARGS, so this --cmdline always wins.
+ALIOTH_RECOVERY_CMDLINE := $(strip $(BOARD_KERNEL_CMDLINE)) twrpfastboot=1
+BOARD_RECOVERY_MKBOOTIMG_ARGS += --cmdline "$(ALIOTH_RECOVERY_CMDLINE)"
+
+# ---------------------------------------------
 # Recovery placement / OTA mode
 # ---------------------------------------------
 # alioth has no dedicated recovery partition: the recovery ramdisk is packed
