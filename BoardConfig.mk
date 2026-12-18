@@ -115,10 +115,15 @@ BOARD_MKBOOTIMG_ARGS += --board ""
 # /init.recovery.qcom.rc is never parsed and the /dev/block/bootdevice symlink it
 # creates never exists -> every twrp.flags entry (/dev/block/bootdevice/by-name/*)
 # fails to resolve and no partition can be mounted.
-# Pin the string here: build-recoveryimage-target emits BOARD_RECOVERY_MKBOOTIMG_ARGS
-# after INTERNAL_RECOVERYIMAGE_ARGS, so this --cmdline always wins.
-ALIOTH_RECOVERY_CMDLINE := $(strip $(BOARD_KERNEL_CMDLINE)) twrpfastboot=1
-BOARD_RECOVERY_MKBOOTIMG_ARGS += --cmdline "$(ALIOTH_RECOVERY_CMDLINE)"
+# Pin the string into BOARD_MKBOOTIMG_ARGS, not BOARD_RECOVERY_MKBOOTIMG_ARGS:
+# build/make/core/Makefile does `ifndef BOARD_RECOVERY_MKBOOTIMG_ARGS /
+# BOARD_RECOVERY_MKBOOTIMG_ARGS := $(BOARD_MKBOOTIMG_ARGS)`, so pre-setting
+# BOARD_RECOVERY_MKBOOTIMG_ARGS here flips that ifndef false and silently drops
+# every base/offset/--header_version/--pagesize argument (run 50215928747 shipped
+# a header v0 image with 2 KiB pages for exactly that reason).
+# Listing the recovery args after INTERNAL_RECOVERYIMAGE_ARGS still means this
+# --cmdline wins over the one derived from INTERNAL_KERNEL_CMDLINE.
+BOARD_MKBOOTIMG_ARGS += --cmdline "$(strip $(BOARD_KERNEL_CMDLINE)) twrpfastboot=1"
 
 # ---------------------------------------------
 # Recovery placement / OTA mode

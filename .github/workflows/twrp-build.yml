@@ -151,10 +151,14 @@ jobs:
         import os, struct, sys
         path = "twrp/out/target/product/%s/boot.img" % os.environ["DEVICE_NAME"]
         d = open(path, "rb").read()
-        assert d[:8] == b"ANDROID!", "not an Android boot image"
+        if d[:8] != b"ANDROID!":
+            sys.exit("FATAL: not an Android boot image")
         ver = struct.unpack_from("<I", d, 40)[0]
-        if ver < 3:
-            print("header v%d: cmdline check skipped" % ver); sys.exit(0)
+        print("header_version:", ver)
+        if ver != 3:
+            # alioth's bootloader takes boot header v3 + 4 KiB pages; a v0 header
+            # here means the mkbootimg arguments were dropped somewhere upstream.
+            sys.exit("FATAL: expected boot header v3, got v%d" % ver)
         cmdline = d[44:44 + 1536].split(b"\x00")[0].decode("utf-8", "replace")
         print("cmdline:", cmdline)
         required = ["androidboot.hardware=qcom", "console=ttyMSM0", "twrpfastboot=1"]
