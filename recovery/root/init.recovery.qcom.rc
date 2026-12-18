@@ -112,5 +112,20 @@ on boot
     start unified-script
     start health-hal-2-1
     start vendor.qti.vibrator
+
+    # Keymaster. init.recovery.qcom_decrypt.rc only starts it from
+    #   on property:sys.listeners.registered=true && property:keymaster_ver=4.0
+    # but this device sets vendor.sys.listeners.registered (with the vendor.
+    # prefix) and never sets keymaster_ver at all, so both conditions stay
+    # false and keystore2's keymaster backend never comes up. Seen on device:
+    #   hwservicemanager: Tried to start
+    #   android.hardware.keymaster@4.0::IKeymasterDevice/default as a lazy
+    #   service, but was unable to.
+    # Decryption itself does not need it (TWRP goes through gatekeeper +
+    # secdis), but anything routed through keystore2 does. The device VINTF
+    # manifest declares 4.0, so 4.0 is the one to start; 4.1 is not advertised
+    # and starting both would put two instances on the same TEE channel.
+    start keymaster-4-0-qti
+
     setprop sys.usb.config adb
 #
