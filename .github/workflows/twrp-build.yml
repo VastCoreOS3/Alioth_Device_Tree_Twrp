@@ -143,7 +143,12 @@ jobs:
         source build/envsetup.sh
         export ALLOW_MISSING_DEPENDENCIES=true
         set -e
-        lunch ${MAKEFILE_NAME}-eng && make clean && mka adbd ${BUILD_TARGET}image -j$(nproc --all)
+        # No `make clean`: the workspace is fresh every run, and cleaning right
+        # after `lunch` fails with
+        #   Failed to remove file "out/.module_paths": unlinkat: directory not empty
+        # because soong already populated out/.module_paths as a directory
+        # (run 50221443300 died there 1 second in).
+        lunch ${MAKEFILE_NAME}-eng && mka adbd ${BUILD_TARGET}image -j$(nproc --all)
 
     - name: Verify boot image cmdline
       run: |

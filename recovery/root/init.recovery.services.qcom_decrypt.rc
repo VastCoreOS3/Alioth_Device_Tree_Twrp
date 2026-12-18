@@ -1,0 +1,9 @@
+# Intentionally empty stub.
+#
+# vendor/twrp's init.recovery.qcom_decrypt.rc opens with
+#   import /init.recovery.services.qcom_decrypt.rc
+# before declaring its own services. On this device prepdecrypt / qseecomd /
+# keymaster-4-0-qti / keymaster-4-1-qti are declared in that parent file itself,
+# so the import only ever produced a "Failed to import" line in init's log on
+# every boot. Shipping an empty file keeps the import resolvable without
+# duplicating a single service definition.

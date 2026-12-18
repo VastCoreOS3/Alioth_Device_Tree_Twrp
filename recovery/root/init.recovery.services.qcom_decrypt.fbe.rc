@@ -1,0 +1,4 @@
+# Intentionally empty stub -- see init.recovery.services.qcom_decrypt.rc.
+#
+# vendor/twrp's init.recovery.qcom_decrypt.fbe.rc imports this path before
+# declaring gatekeeper-1-0-qti / keystore_auth / keystore itself.
