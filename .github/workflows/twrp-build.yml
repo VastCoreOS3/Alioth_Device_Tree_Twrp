@@ -49,13 +49,40 @@ on:
         type: boolean
         required: true
         default: true
+  # Push trigger: dispatching through the REST API needs an "Actions: write"
+  # token, but pushing a commit only needs "Contents: write" -- so the tree can
+  # rebuild itself without handing out a second credential. Limited to files that
+  # can change the image, and skipped when the commit message says [skip ci].
+  push:
+    branches:
+    - twrp-12.1
+    paths:
+    - 'BoardConfig.mk'
+    - 'device.mk'
+    - 'AndroidProducts.mk'
+    - 'twrp_alioth.mk'
+    - 'vendorsetup.sh'
+    - 'recovery/**'
+    - 'prebuilt/**'
+    - 'twrp.mk'
+    - '.github/workflows/twrp-build.yml'
 
 jobs:
   build:
     name: Build TWRP by ${{ github.actor }}
+    if: ${{ github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[skip ci]') }}
     runs-on: ubuntu-22.04
     env:
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # Defaults are resolved here so that a push-triggered run (which has no
+      # inputs) builds exactly the same target as a manual dispatch.
+      MANIFEST_URL: ${{ inputs.MANIFEST_URL || 'https://github.com/VastCoreOS3/Alioth_Manifest_Twrp' }}
+      MANIFEST_BRANCH: ${{ inputs.MANIFEST_BRANCH || 'twrp-12.1' }}
+      DEVICE_PATH: ${{ inputs.DEVICE_PATH || 'device/xiaomi/alioth' }}
+      DEVICE_NAME: ${{ inputs.DEVICE_NAME || 'alioth' }}
+      MAKEFILE_NAME: ${{ inputs.MAKEFILE_NAME || 'twrp_alioth' }}
+      BUILD_TARGET: ${{ inputs.BUILD_TARGET || 'boot' }}
+      USE_CCACHE: ${{ inputs.USE_CCACHE || 'true' }}
     permissions:
       contents: write
     steps:
@@ -81,10 +108,10 @@ jobs:
 
     - name: Setup ccache
       uses: hendrikmuhs/ccache-action@v1.2
-      if: inputs.USE_CCACHE
+      if: ${{ env.USE_CCACHE == 'true' }}
       with:
         max-size: "10G"
-        key: ${{ runner.os }}-${{ inputs.MANIFEST_BRANCH }}
+        key: ${{ runner.os }}-${{ env.MANIFEST_BRANCH }}
 
     - name: Set-up Manifest
       run: |
@@ -92,14 +119,14 @@ jobs:
         cd ${GITHUB_WORKSPACE}/twrp
         git config --global user.name "${{ github.actor }}"
         git config --global user.email "${{ github.actor_id }}+${{ github.actor }}@users.noreply.github.com"
-        repo init --depth=1 -u ${{ inputs.MANIFEST_URL }} -b ${{ inputs.MANIFEST_BRANCH }}
+        repo init --depth=1 -u ${MANIFEST_URL} -b ${MANIFEST_BRANCH}
         repo sync -j$(nproc --all) --force-sync
 
     - name: Install Device Tree
       run: |
-        mkdir -p ${GITHUB_WORKSPACE}/twrp/${{ inputs.DEVICE_PATH }}
-        cp -a ${GITHUB_WORKSPACE}/dt/. ${GITHUB_WORKSPACE}/twrp/${{ inputs.DEVICE_PATH }}/
-        cd ${GITHUB_WORKSPACE}/twrp/${{ inputs.DEVICE_PATH }}
+        mkdir -p ${GITHUB_WORKSPACE}/twrp/${DEVICE_PATH}
+        cp -a ${GITHUB_WORKSPACE}/dt/. ${GITHUB_WORKSPACE}/twrp/${DEVICE_PATH}/
+        cd ${GITHUB_WORKSPACE}/twrp/${DEVICE_PATH}
         # CI-only material must not leak into the source tree
         rm -rf .git .github tools
         echo "COMMIT_ID=${{ github.sha }}" >> $GITHUB_ENV
@@ -108,7 +135,7 @@ jobs:
       run: |
         cd ${GITHUB_WORKSPACE}/twrp
         set +e
-        if [[ ${{ inputs.USE_CCACHE }} == true ]]; then
+        if [[ "${USE_CCACHE}" == "true" ]]; then
         export USE_CCACHE=1
         export CCACHE_EXEC=/usr/bin/ccache
         sed -i 's/return sandboxConfig\.working/return false/g' build/soong/ui/build/sandbox_linux.go
@@ -116,31 +143,31 @@ jobs:
         source build/envsetup.sh
         export ALLOW_MISSING_DEPENDENCIES=true
         set -e
-        lunch ${{ inputs.MAKEFILE_NAME }}-eng && make clean && mka adbd ${{ inputs.BUILD_TARGET }}image -j$(nproc --all)
+        lunch ${MAKEFILE_NAME}-eng && make clean && mka adbd ${BUILD_TARGET}image -j$(nproc --all)
 
     - name: Verify boot image cmdline
       run: |
         python3 - <<'PY'
-        import struct, sys
-        path = "twrp/out/target/product/${{ inputs.DEVICE_NAME }}/boot.img"
+        import os, struct, sys
+        path = "twrp/out/target/product/%s/boot.img" % os.environ["DEVICE_NAME"]
         d = open(path, "rb").read()
         assert d[:8] == b"ANDROID!", "not an Android boot image"
         ver = struct.unpack_from("<I", d, 40)[0]
         if ver < 3:
-            print("header v%d, cmdline at classic offset skipped" % ver); sys.exit(0)
+            print("header v%d: cmdline check skipped" % ver); sys.exit(0)
         cmdline = d[44:44 + 1536].split(b"\x00")[0].decode("utf-8", "replace")
         print("cmdline:", cmdline)
         required = ["androidboot.hardware=qcom", "console=ttyMSM0", "twrpfastboot=1"]
         missing = [r for r in required if r not in cmdline]
         if missing:
-            sys.exit("FATAL: cmdline is missing %s -- init would not import "
+            sys.exit("FATAL: cmdline missing %s -- init would not import "
                      "/init.recovery.qcom.rc and /dev/block/bootdevice would not exist" % missing)
         PY
 
     - name: Set Release Properties
       run: |
         echo "BUILD_DATE=$(TZ=Asia/Shanghai date +%Y%m%d)" >> $GITHUB_ENV
-        echo "BUILD_TARGET_NAME=${{ inputs.BUILD_TARGET }}" >> $GITHUB_ENV
+        echo "BUILD_TARGET_NAME=${BUILD_TARGET}" >> $GITHUB_ENV
 
     - name: Upload to Release
       uses: softprops/action-gh-release@master
@@ -149,26 +176,23 @@ jobs:
         # ramdisk-recovery.img are internal pieces of boot.img; handing them out
         # invites `fastboot flash boot ramdisk.img`, which bricks the slot.
         files: |
-          twrp/out/target/product/${{ inputs.DEVICE_NAME }}/boot.img
+          twrp/out/target/product/${{ env.DEVICE_NAME }}/boot.img
         fail_on_unmatched_files: true
         overwrite_files: true
-        name: Unofficial TWRP for ${{ inputs.MAKEFILE_NAME }} // ${{ env.BUILD_DATE }}
+        name: Unofficial TWRP for ${{ env.MAKEFILE_NAME }} // ${{ env.BUILD_DATE }}
         # One rolling tag instead of `${{ github.run_id }}`: a run-id tag creates a
         # brand new tag + release on every build, so the repository ends up with a
         # long list of tags and hundreds of MB of duplicated 192 MiB images.
-        tag_name: ci-twrp-${{ inputs.BUILD_TARGET }}
+        tag_name: ci-twrp-${{ env.BUILD_TARGET }}
         body: |
           ## TWRP Build - Unofficial
-          Build: ${{ inputs.MANIFEST_BRANCH }}
+          Build: ${{ env.MANIFEST_BRANCH }}
           Target: ${{ env.BUILD_TARGET_NAME }} image (recovery-as-boot)
-          Manifest: [${{ inputs.MANIFEST_BRANCH }}](${{ inputs.MANIFEST_URL }}/tree/${{ inputs.MANIFEST_BRANCH }})
+          Manifest: [${{ env.MANIFEST_BRANCH }}](${{ env.MANIFEST_URL }}/tree/${{ env.MANIFEST_BRANCH }})
           Device tree: [commit ${{ github.sha }}](${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }})
           Run: [${{ github.run_id }}](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}) // ${{ env.BUILD_DATE }}
 
           **Only `boot.img` is published and only it is flashable.**
-
-          Flash: `fastboot flash boot boot.img` (or `fastboot boot boot.img` to try without writing).
-          Note: flashing a ROM/OTA overwrites boot and removes TWRP; re-flash boot.img afterwards.
 
           Flash: `fastboot flash boot boot.img` (or `fastboot boot boot.img` to try without writing).
           Note: flashing a ROM/OTA overwrites boot and removes TWRP; re-flash boot.img afterwards.
