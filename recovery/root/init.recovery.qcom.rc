@@ -106,6 +106,22 @@ on property:prepdecrypt.vendor_mounted=1
     setprop crypto.ready 1
 
 on boot
+    # Drop the keymaster 4.1 binary. This device's VINTF only advertises
+    # android.hardware.keymaster@4.0, so hwservicemanager rejects a 4.1
+    # registration outright and the process aborts:
+    #   Service android.hardware.keymaster@4.1::IKeymasterDevice/default must
+    #   be in VINTF manifest in order to register/get.
+    #   F android.hardware.keymaster@4.1-service-qti: Could not register
+    #   service for Keymaster 4.1
+    # TWRP reads the manifest, lands on "4.x" and its
+    # on property:keymaster_ver=4.x handler starts 4.0 *and* 4.1, so the crash
+    # happens on every boot -- and 4.1 grabs the qseecom app slot before it
+    # dies, which 4.0 then has to re-acquire. Removing the binary makes the
+    # start fail quietly instead of aborting. 4.0 is the only version that can
+    # ever register here, so nothing is lost.
+    rm /system/bin/android.hardware.keymaster@4.1-service-qti
+    stop keymaster-4-1-qti
+
     chmod 0777 /system/bin/healthy-boot.sh
     chmod 0777 /system/bin/unified-script.sh
     start healthy-boot
